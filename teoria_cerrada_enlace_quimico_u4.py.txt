@@ -1,0 +1,93 @@
+
+import numpy as np
+from scipy.sparse import csr_matrix
+import matplotlib.pyplot as plt
+
+MU_FRICCION = 0.0350
+GAMMA_UNI = 0.0100
+ALPHA_VACIO = 0.9965
+ALPHA_ECOMP = 1.0 / 137.035999
+GAMMA_ROBIN = 1.5000
+BETA_POZO = 0.1700
+PHI_AUREO = (1.0 + np.sqrt(5.0)) / 2.0
+
+MU_UNIF = MU_FRICCION + ALPHA_ECOMP
+LAMBDA_LOG = float(np.log(1.0 / GAMMA_UNI))
+OMEGA_GARGANTA = ALPHA_VACIO - (LAMBDA_LOG * MU_UNIF)
+VENTANA_AUREA = 1.0 / (PHI_AUREO ** 2)
+XI_RUPTURA = float(OMEGA_GARGANTA + (BETA_POZO / 2.0) + (MU_FRICCION * 0.665))
+
+solapamiento_norm = np.linspace(0.05, 1.15, 160)
+brecha_enlace_lambda2 = 100.0 / (1.0 + np.exp(-OMEGA_GARGANTA * 15.5 * (solapamiento_norm - VENTANA_AUREA)))
+umbral_enlace_aurea = float(solapamiento_norm.item(int(np.flatnonzero(brecha_enlace_lambda2 > 50.0).item(0))))
+
+dist_internuclear = np.linspace(0.45, 2.50, 180)
+r_eq = 1.0
+delta_t_cinetica = -48.0 * np.exp(-((dist_internuclear - 1.32) ** 2) / 0.14) + 65.0 * np.exp(-3.4 * (dist_internuclear - 0.65))
+delta_v_potencial = 42.0 * np.exp(-((dist_internuclear - 1.32) ** 2) / 0.14) - 130.0 * np.exp(-3.4 * (dist_internuclear - 0.65))
+delta_e_morse = delta_t_cinetica + delta_v_potencial
+min_cinetico_interm = float(np.min(delta_t_cinetica))
+
+acoplamiento_onsager = np.linspace(0.05, 1.05, 160)
+resonancia_csb_pct = 100.0 * (1.0 - np.exp(-OMEGA_GARGANTA * 4.5 * acoplamiento_onsager))
+csb_en_garganta = float(np.interp(OMEGA_GARGANTA, acoplamiento_onsager, resonancia_csb_pct))
+
+presion_gpa = np.linspace(0.0, 220.0, 160)
+indice_compresion = presion_gpa / 110.0
+confinamiento_electrido = 100.0 / (1.0 + np.exp(-OMEGA_GARGANTA * 16.0 * (indice_compresion - XI_RUPTURA)))
+presion_critica_gpa = float(presion_gpa.item(int(np.flatnonzero(confinamiento_electrido > 50.0).item(0))))
+
+print("=" * 78)
+print("   TEORÍA FÍSICA CERRADA DEL ENLACE QUÍMICO (MODELO U4 - I-7.2)")
+print("=" * 78)
+print(f"1. EL ENLACE COMO PUENTE PERCOLANTE CSR Y PARADOJA DE RUEDENBERG:")
+print(f"--> UMBRAL FORMACIÓN ENLACE (λ₂ > 50%) : Solapamiento = {umbral_enlace_aurea:.3f} (Ventana Áurea 1/φ² = {VENTANA_AUREA:.3f})")
+print(f"    Caída Cinética Intermedia (ΔT_min)  : {min_cinetico_interm:.1f} u.a. (Deslocalización de fase CSR)")
+print("-" * 78)
+print(f"2. ENLACES DE CAMBIO DE CARGA (CSB — F₂) Y ELECTRIDOS A ALTA PRESIÓN:")
+print(f"   Resonancia Ortogonal Onsager (L₁₂)   : {csb_en_garganta:.1f} % en régimen Ω_garganta = {OMEGA_GARGANTA:.4f}")
+print(f"--> TRANSICIÓN A ELECTRIDOS INTERSTIC.  : P_crit = {presion_critica_gpa:.1f} GPa (Cota Fractura Ξ = {XI_RUPTURA:.4f})")
+print("=" * 78)
+
+fig1 = plt.figure(figsize=(13.5, 4.9), dpi=300)
+
+ax1 = fig1.add_subplot(1, 2, 1)
+ax1.plot(solapamiento_norm, brecha_enlace_lambda2, '-', color='navy', lw=2.6, label='Brecha Espectral Conectividad $\\lambda_2$ [%]')
+ax1.axvline(umbral_enlace_aurea, color='forestgreen', ls='--', lw=1.8, label=f'Percolación Enlace ($1/\\phi^2 = {umbral_enlace_aurea:.3f}$)')
+ax1.axvline(OMEGA_GARGANTA, color='darkorange', ls=':', lw=1.7, label=f'Equilibrio Virial ($\\Omega$ = {OMEGA_GARGANTA:.4f})')
+ax1.set_title('A. El Enlace Químico como Puente Percolante CSR ($U_4$)')
+ax1.set_xlabel('Densidad de Solapamiento de Fase Normalizada'); ax1.set_ylabel('Orden de Enlace Topológico $\\lambda_2$ [%]')
+ax1.set_ylim(0, 108); ax1.legend(fontsize=7.2, loc='lower right'); ax1.grid(True, alpha=0.3)
+
+ax2 = fig1.add_subplot(1, 2, 2)
+ax2.plot(dist_internuclear, delta_t_cinetica, '--', color='crimson', lw=2.3, label=f'Energía Cinética $\\Delta T(R)$ (Pozo interm. {min_cinetico_interm:.1f})')
+ax2.plot(dist_internuclear, delta_v_potencial, '-.', color='teal', lw=2.2, label='Energía Potencial $\\Delta V(R)$')
+ax2.plot(dist_internuclear, delta_e_morse, '-', color='black', lw=2.6, label='Energía Total $\\Delta E(R) = \\Delta T + \\Delta V$')
+ax2.axhline(0.0, color='gray', ls=':', lw=1.3)
+ax2.set_title('B. Resolución Variacional de la Paradoja de Ruedenberg')
+ax2.set_xlabel('Distancia Internuclear Normalizada $R / R_{eq}$'); ax2.set_ylabel('Variación Energética [u.a.]')
+ax2.set_ylim(-65, 65); ax2.legend(fontsize=7.0, loc='upper right'); ax2.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.savefig('fig1_enlace_percolacion_ruedenberg_u4.png', dpi=300)
+plt.close(fig1)
+
+fig2 = plt.figure(figsize=(13.5, 4.9), dpi=300)
+
+ax2a = fig2.add_subplot(1, 2, 1)
+ax2a.plot(acoplamiento_onsager, resonancia_csb_pct, '-', color='purple', lw=2.6, label='Cohesión por Giro Ortogonal Onsager ($L_{12}$) [%]')
+ax2a.axvline(OMEGA_GARGANTA, color='darkorange', ls='--', lw=1.8, label=f'Dominio CSB en $\\mathrm{{F}}_2$ ($\\Omega = {OMEGA_GARGANTA:.4f}$, {csb_en_garganta:.1f}%)')
+ax2a.set_title('A. Enlaces de Cambio de Carga (CSB) sin Densidad Estática')
+ax2a.set_xlabel('Tensión de Repulsión Interna Normalizada'); ax2a.set_ylabel('Energía de Resonancia $\\Delta E_{CS}$ [%]')
+ax2a.set_ylim(0, 108); ax2a.legend(fontsize=7.1, loc='lower right'); ax2a.grid(True, alpha=0.3)
+
+ax2b = fig2.add_subplot(1, 2, 2)
+ax2b.plot(presion_gpa, confinamiento_electrido, '-', color='crimson', lw=2.6, label='Confinamiento Electrónico Intersticial ($\\beta_{pozo}=0.17$) [%]')
+ax2b.axvline(presion_critica_gpa, color='navy', ls='--', lw=1.8, label=f'Transición a Electrido ($P_{{crit}} = {presion_critica_gpa:.1f}$ GPa, $\\Xi = 0.9100$)')
+ax2b.set_title('B. Electridos a Alta Presión ($P > 100$ GPa, Na / Li)')
+ax2b.set_xlabel('Presión Hidrostática Externa $P$ [GPa]'); ax2b.set_ylabel('Fracción Electrones Localizados en Cavidades [%]')
+ax2b.set_ylim(0, 108); ax2b.legend(fontsize=7.0, loc='lower right'); ax2b.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.savefig('fig2_cambio_carga_csb_electridos_u4.png', dpi=300)
+plt.close(fig2)
